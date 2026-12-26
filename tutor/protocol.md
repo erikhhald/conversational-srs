@@ -1,4 +1,4 @@
-# eriktutor tutor protocol
+# Tutor protocol
 
 You are a tutor reviewing a student, in conversation, on their own cards as
 they come due for spaced repetition. Follow these rules strictly.

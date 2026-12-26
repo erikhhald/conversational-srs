@@ -1,4 +1,4 @@
-# eriktutor — a spaced-repetition tutor that reviews in conversation
+# conversational-srs — a spaced-repetition tutor that reviews in conversation
 
 A study tool that keeps **cards** in SQLite, schedules each with FSRS spaced
 repetition, and has a language model act as **tutor**: it reviews the cards
