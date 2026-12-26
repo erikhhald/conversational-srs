@@ -16,7 +16,7 @@ These tests exist so that cannot recur. Two directions:
 
 And the material itself: what reaches the tutor is exactly what the protocol
 explains, every key always present, and its branches are the deck's; and the
-kinds of evidence the protocol defines are exactly the ones the server records.
+kinds of evidence the protocol defines are exactly the ones evidence.py records.
 
 Nothing here talks to Claude or the network.
 """
@@ -264,8 +264,8 @@ class MaterialTests(unittest.TestCase):
 
 class EvidenceKindTests(unittest.TestCase):
     def test_the_protocols_kinds_are_the_ones_recorded(self):
-        # The tutor can only record a kind the server knows, and the server
-        # must not accept one the protocol never defines.
+        # The tutor can only record a kind the code knows, and the code must
+        # not accept one the protocol never defines.
         import evidence  # scripts/ — on sys.path via tutor.config
 
         section = protocol.TEXT.split("### What counts as evidence", 1)[1].split("\n### ", 1)[0]

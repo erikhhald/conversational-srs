@@ -54,8 +54,6 @@ STYLE_GUIDE_PATH = os.path.join(BRIEFS, "card-style-guide.md")
 MAX_CLAIMS = 8       # the split brief says "never more than eight" (test_write holds it)
 MAX_CLAIM_CHARS = 2000
 MAX_CARDS = 5        # the brief says "never more than five" (test_write holds it)
-RELATED_PER_CLAIM = 5
-NEIGHBOUR_CHARS = 1200
 # A cover's quote must be at least this long: long enough to say something.
 MIN_QUOTE_CHARS = 12
 
@@ -354,7 +352,7 @@ def write_concept(said: str, concept: str, ask) -> dict:
     if "error" in parts:
         return parts
     claims = parts["claims"]
-    found = record_idea.find_related_many(claims, RELATED_PER_CLAIM, NEIGHBOUR_CHARS)
+    found = record_idea.find_related_many(claims)
     composed = compose(said, claims, found["related"], found["titles"], ask)
     if "error" in composed:
         return composed

@@ -249,7 +249,5 @@ class IntakeTests(FsrsTestCase):
             conn.close()
 
 
-# --- the backlog --------------------------------------------------------------
-
 if __name__ == "__main__":
     unittest.main()

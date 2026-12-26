@@ -91,7 +91,7 @@ class WriteTests(tests.DeckTestCase):
             "dropped": [], "unlinked": []})
         self.assertEqual(self.recorded(), [])
 
-    def test_the_briefs_name_the_limits_the_server_holds_an_answer_to(self):
+    def test_the_briefs_name_the_limits_an_answer_is_held_to(self):
         words = {5: "five", 8: "eight"}
         for path, limit in ((write.SPLIT_BRIEF_PATH, write.MAX_CLAIMS),
                             (write.BRIEF_PATH, write.MAX_CARDS)):

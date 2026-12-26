@@ -161,22 +161,6 @@ def concept_writer(claims, *answers, dropped=()):
     return StubWriter(answer)
 
 
-class TempDeckTestCase(unittest.TestCase):
-    """A deck in a throwaway database of its own at `self.path`, not the
-    sandbox deck: `db` is pointed at it for the test."""
-
-    def setUp(self):
-        from unittest.mock import patch
-
-        import db  # scripts/ — on sys.path via tutor.config
-
-        guard()
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.path = os.path.join(self.tmp.name, "deck.db")
-        self.enterContext(patch.object(db, "DB_PATH", self.path))
-
-
 class DeckTestCase(unittest.TestCase):
     """A test against the sandbox deck, emptied (behind `guard()`) around each
     test, with `self.cfg` its own copy of CFG. The helpers below count from

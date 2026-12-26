@@ -5,7 +5,7 @@ Run: python3 -m unittest tests.test_record
 
 A recorded card is kept in the deck like any other and scheduled like any
 card. What a chat sends is untrusted, so the title and the body are checked
-and the uid is the server's.
+and the uid is ours.
 """
 
 import tests  # installs the sandbox deck; must come first
@@ -53,7 +53,7 @@ class RecordTests(tests.DeckTestCase):
         self.NOW = datetime.now(timezone.utc)
         self.assertEqual(self.intake(), [row["id"]], "new like any card")
 
-    def test_the_card_is_its_body_and_the_uid_is_the_servers(self):
+    def test_the_card_is_its_body_and_the_uid_is_ours(self):
         record("An idea", "Its statement.\n")
         row = self.rows()[0]
         self.assertEqual(row["body"], "Its statement.")

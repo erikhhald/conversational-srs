@@ -17,8 +17,8 @@ class LinkTests(unittest.TestCase):
     """A card's `[[links]]`: what topic.py and the writer's checks read."""
 
     def test_link_scanning_is_linear(self):
-        """A run of `[[` used to be re-scanned from every position: one card
-        froze the server for good when it was drawn."""
+        """A run of `[[` must not be re-scanned from every position: one such
+        card would freeze the draw."""
         for body in ("[[" * 100_000, "[[a|" * 50_000, "[[a#" * 50_000, "[[a\n" * 50_000):
             started = time.monotonic()
             wikilinks.links(body)

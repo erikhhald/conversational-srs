@@ -261,13 +261,12 @@ def save_config(config: dict) -> None:
         f.write("\n")
 
 
-def get_scheduler_kwargs(config: dict | None = None) -> dict:
-    """Return Scheduler(**kwargs) from the optional config "fsrs" block.
+def get_scheduler_kwargs(config: dict) -> dict:
+    """Return Scheduler(**kwargs) from the config's optional "fsrs" block.
 
     Falls back to an empty dict (FSRS defaults) when no valid block is present,
     so the scheduler always constructs even before scripts/optimize.py has
     fitted parameters.
-    Reads config.json unless a config is given.
 
     "learning_steps"/"relearning_steps", if present, are lists of minutes
     controlling FSRS's same-day re-queue of new/lapsed cards. An empty list
@@ -276,7 +275,7 @@ def get_scheduler_kwargs(config: dict | None = None) -> dict:
     free-text practice deck (vs. flashcards), where re-answering the same prompt
     minutes later isn't worth the time. Omit the keys to keep FSRS's defaults.
     """
-    fsrs = (load_config() if config is None else config).get("fsrs")
+    fsrs = config.get("fsrs")
     if not isinstance(fsrs, dict):
         return {}
     kwargs = {}
