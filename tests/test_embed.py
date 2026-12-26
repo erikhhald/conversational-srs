@@ -192,10 +192,9 @@ class StoreTests(tests.DeckTestCase):
         finally:
             conn.close()
 
-    def test_pending_takes_a_step_and_only_the_ids_asked_for(self):
+    def test_pending_takes_only_the_ids_asked_for(self):
         conn = get_connection()
         try:
-            self.assertEqual([i for i, _, _ in embed.pending(conn, self.model, limit=1)], [1])
             self.assertEqual([i for i, _, _ in embed.pending(conn, self.model, ids=[2])], [2])
         finally:
             conn.close()

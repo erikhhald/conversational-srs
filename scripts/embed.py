@@ -18,18 +18,14 @@ planner and `find_related_many` fall back to links and words.
 
 An embedding is stored per card with the model's id and a hash of the text it
 was made from (`embeddings`), so only what is new or changed is embedded, and a
-new model re-embeds everything once. A recorded card is embedded as it is
-recorded; anything else pending (a new model's whole deck) is `refresh`'s,
-or a server's background loop's, a `STEP` at a time: reading what is pending
-and writing the result under the deck lock and running the model outside it,
-so a first full embedding never holds up a review.
+new model re-embeds everything once (`refresh`). A recorded card is embedded
+as it is recorded.
 """
 
 import functools
 import hashlib
 import logging
 import os
-import threading
 import unicodedata
 
 log = logging.getLogger("tutor")
@@ -49,8 +45,6 @@ MAX_TOKENS = 512
 NEIGHBOUR_SIMILARITY = 0.71
 # Threads one run may use.
 THREADS = 4
-# How many cards one step of embedding takes between releases of a deck lock.
-STEP = 32
 
 # --- the tokenizer: BERT's BasicTokenizer + WordPiece, uncased ----------------
 
@@ -151,7 +145,7 @@ class Embedder:
 
         self.path = os.path.join(directory, MODEL_FILE)
         options = ort.SessionOptions()
-        # A few threads for one run's operators; a memory-capped unit: no arena.
+        # A few threads for one run's operators, and no arena: it would hold the peak.
         options.intra_op_num_threads = THREADS
         options.inter_op_num_threads = 1
         options.enable_cpu_mem_arena = False
@@ -161,9 +155,8 @@ class Embedder:
     @functools.cached_property
     def id(self) -> str:
         """The model's name and its file's hash, which keeps one model's
-        embeddings from passing for another's. Hashed when first asked for, so
-        never in `runs_here`'s child, and streamed: reading 1.3 GB whole to
-        hash it would stay in the peak."""
+        embeddings from passing for another's. Streamed: reading 1.3 GB whole
+        to hash it would stay in the peak."""
         with open(self.path, "rb") as f:
             return f"{MODEL_NAME}:{hashlib.file_digest(f, 'sha256').hexdigest()[:16]}"
 
@@ -183,7 +176,6 @@ class Embedder:
         return out
 
 
-_LOCK = threading.Lock()
 _LOADED: dict[str, "Embedder | None"] = {}
 
 
@@ -198,17 +190,15 @@ def get_embedder() -> "Embedder | None":
     directory = model_dir()
     if not directory:
         return None
-    with _LOCK:
-        if directory not in _LOADED:
-            try:
-                _LOADED[directory] = Embedder(directory)
-            except Exception:  # noqa: BLE001 — no model is a degraded planner, not an outage
-                log.exception("embedding model in %s didn't load; neighbours fall back"
-                              " to links", directory)
-                _LOADED[directory] = None
-            if _LOADED[directory] is not None:
-                log.info("embedding model loaded: %s", _LOADED[directory].id)
-        return _LOADED[directory]
+    if directory not in _LOADED:
+        try:
+            _LOADED[directory] = Embedder(directory)
+            log.info("embedding model loaded: %s", _LOADED[directory].id)
+        except Exception:  # noqa: BLE001 — no model is a degraded planner, not an outage
+            log.exception("embedding model in %s didn't load; neighbours fall back"
+                          " to links", directory)
+            _LOADED[directory] = None
+    return _LOADED[directory]
 
 
 # --- what is embedded, and where it is kept ------------------------------------
@@ -222,11 +212,10 @@ def _hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def pending(conn, embedder: "Embedder", limit: int | None = None,
+def pending(conn, embedder: "Embedder",
             ids: list[int] | None = None) -> list[tuple[int, str, str]]:
     """The active cards whose embedding is missing, stale, or from another
-    model: (card id, text, its hash), at most `limit` of them, and only among
-    `ids` when given."""
+    model: (card id, text, its hash), only among `ids` when given."""
     have = {r[0]: (r[1], r[2]) for r in conn.execute(
         "SELECT card_id, model, text_hash FROM embeddings")}
     only = f" AND id IN ({','.join(str(int(i)) for i in ids)})" if ids is not None else ""
@@ -237,44 +226,31 @@ def pending(conn, embedder: "Embedder", limit: int | None = None,
         digest = _hash(text)
         if have.get(row["id"]) != (embedder.id, digest):
             todo.append((row["id"], text, digest))
-            if limit is not None and len(todo) == limit:
-                break
     return todo
 
 
-def store(conn, embedder: "Embedder", items: list[tuple[int, str, str]], vectors) -> None:
-    """Keep `vectors` as the embeddings of `items` (as `pending` gave them).
-    Commits. A card whose text changed in between is simply pending again."""
-    conn.executemany(
-        "INSERT INTO embeddings (card_id, model, text_hash, vector) VALUES (?, ?, ?, ?)"
-        " ON CONFLICT(card_id) DO UPDATE SET model = excluded.model,"
-        " text_hash = excluded.text_hash, vector = excluded.vector",
-        [(cid, embedder.id, digest, v.tobytes()) for (cid, _, digest), v in zip(items, vectors)])
-    conn.commit()
-
-
 def refresh(conn, embedder: "Embedder | None" = None, ids: list[int] | None = None) -> int:
-    """Embed everything pending — among `ids`, when given — in one go. Returns
-    how many were embedded; 0 without a model. For a caller that may hold the
-    deck that long: the CLI, and a recorded concept's own few cards. A server's
-    background loop goes in `STEP`-sized pieces instead, the model running
-    outside its deck lock.
-    """
+    """Embed and keep everything pending — among `ids`, when given. Returns how
+    many were embedded; 0 without a model. Commits."""
     embedder = embedder or get_embedder()
     if embedder is None:
         return 0
     todo = pending(conn, embedder, ids=ids)
-    for start in range(0, len(todo), STEP):
-        chunk = todo[start:start + STEP]
-        store(conn, embedder, chunk, embedder.embed([t for _, t, _ in chunk]))
+    if todo:
+        conn.executemany(
+            "INSERT INTO embeddings (card_id, model, text_hash, vector) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT(card_id) DO UPDATE SET model = excluded.model,"
+            " text_hash = excluded.text_hash, vector = excluded.vector",
+            [(cid, embedder.id, digest, v.tobytes())
+             for (cid, _, digest), v in zip(todo, embedder.embed([t for _, t, _ in todo]))])
+        conn.commit()
     return len(todo)
 
 
 def vectors(conn, embedder: "Embedder | None"):
     """(ids, matrix) of every active card's current `embedder` embedding — rows
     of the matrix are unit vectors, in the order of `ids`. (None, None) without
-    a model or with nothing embedded. Loads nothing: a caller holding the deck
-    lock hands in the model it found before taking it."""
+    a model or with nothing embedded. Loads nothing."""
     if embedder is None:
         return None, None
     import numpy as np

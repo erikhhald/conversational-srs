@@ -1,21 +1,21 @@
-"""The tutor protocol: one source of truth, embedded verbatim by every transport.
+"""The tutor protocol: one source of truth, embedded verbatim.
 
 `protocol.md` holds the whole of the pedagogy. It is deliberately free of tool
-names, script names and file paths, which is what lets any surface embed it
-without editing a word. The surface it was built for is an MCP server (not
-part of this archive) whose tutor is the client's own Claude: it receives
-`wrap(MCP)` from `begin_review` and every set of cards as `cards_payload(...)`.
+names, script names and file paths, so it can be embedded without editing a
+word. The tutor is an MCP client's own Claude (the server is not part of this
+archive): it receives `wrap()` when a review begins, and every set of cards as
+`cards_payload(...)`.
 
-What differs between surfaces lives in a *briefing*: how a topic arrives, how
-evidence is recorded, and the `CAPABILITIES` the protocol branches on. A briefing may state mechanics; it may never restate pedagogy. See
+How the review is carried out lives in the *briefing*: how cards arrive, how
+evidence is recorded, and the `CAPABILITIES` the protocol branches on. A
+briefing may state mechanics; it may never restate pedagogy. See
 `tests/test_protocol.py` for why that is enforced rather than trusted.
 
-`protocol.md` is read at import so a missing file fails at startup rather than on
-the first topic.
+`protocol.md` is read at import so a missing file fails at startup rather than
+on the first review.
 """
 
 import os
-from dataclasses import dataclass, fields
 
 from . import config  # noqa: F401 — puts scripts/ on sys.path, which importers rely on
 
@@ -40,35 +40,6 @@ CARD_FACTS = ("title", "branch", "body", "role", "history", "relates")
 BRANCHES = ("reverse", "hide_title", "ordinary")
 
 
-# What each capability says to the tutor, keyed on its declared value. Adding a
-# capability means adding a bool field to Transport and an entry here — nothing
-# else, since CAPABILITIES and every rendered line derive from the two.
-_CAPABILITY_PROSE = {
-    "renders_math": (
-        "the student's display renders LaTeX/MathJax.",
-        "the student's display does NOT render LaTeX/MathJax; raw source shows literally.",
-    ),
-}
-
-
-@dataclass(frozen=True)
-class Transport:
-    """One surface a review can be carried out on.
-
-    `mechanics` is the transport-specific half of the briefing: how a topic
-    arrives, how evidence is recorded, what tools exist.
-    Pedagogy belongs in protocol.md and nowhere else.
-    """
-
-    name: str
-    renders_math: bool
-    mechanics: str = ""
-
-
-# Derived, so it cannot go stale against the dataclass it describes.
-CAPABILITIES = tuple(f.name for f in fields(Transport) if f.type is bool)
-
-
 _MCP_MECHANICS = """\
 - `begin_review`, once at the start: this briefing and the first cards.
 - Cards come as `cards`, from `begin_review`, and as `surfaced` in
@@ -91,37 +62,23 @@ _MCP_MECHANICS = """\
   description says, then resume."""
 
 
-# A claude.ai custom connector: the client's own Claude conducts the review,
-# and claude.ai renders LaTeX.
-MCP = Transport("mcp", renders_math=True, mechanics=_MCP_MECHANICS)
+# The capabilities protocol.md branches on, each declared in the briefing.
+CAPABILITIES = ("renders_math",)
+
+# The briefing for a claude.ai custom connector: the client's own Claude
+# conducts the review, and claude.ai renders LaTeX.
+BRIEFING = f"""<transport name="mcp" renders_math="yes">
+HOW THIS SESSION IS CARRIED OUT
+{_MCP_MECHANICS}
+
+DECLARED CAPABILITIES
+- renders_math: yes — the student's display renders LaTeX/MathJax.
+</transport>"""
 
 
-def _yn(value: bool) -> str:
-    return "yes" if value else "no"
-
-
-def capability_lines(transport: Transport) -> list[str]:
-    """The declared-capability block, one line per capability."""
-    return [
-        f"- {cap}: {_yn(getattr(transport, cap))} — "
-        f"{_CAPABILITY_PROSE[cap][0 if getattr(transport, cap) else 1]}"
-        for cap in CAPABILITIES
-    ]
-
-
-def briefing(transport: Transport) -> str:
-    """The <transport> block: mechanics plus the declared capabilities."""
-    attrs = " ".join(f'{cap}="{_yn(getattr(transport, cap))}"' for cap in CAPABILITIES)
-    lines = [f'<transport name="{transport.name}" {attrs}>']
-    if transport.mechanics:
-        lines += ["HOW THIS SESSION IS CARRIED OUT", transport.mechanics, ""]
-    lines += ["DECLARED CAPABILITIES", *capability_lines(transport), "</transport>"]
-    return "\n".join(lines)
-
-
-def wrap(transport: Transport) -> str:
-    """The invariant half of the tutor's instructions: protocol, then briefing."""
-    return f"<protocol>\n{TEXT}\n</protocol>\n\n{briefing(transport)}"
+def wrap() -> str:
+    """The tutor's instructions: the protocol, then the briefing."""
+    return f"<protocol>\n{TEXT}\n</protocol>\n\n{BRIEFING}"
 
 
 # --- What the tutor receives of each card ---------------------------------

@@ -130,7 +130,7 @@ class EmbeddedVerbatimTests(unittest.TestCase):
         # The load-bearing assertion: an exact contiguous substring, so a reflow,
         # a partial include or a per-transport tweak all fail. On failure, name
         # the missing sections rather than printing a 15 KB diff.
-        prompt = protocol.wrap(protocol.MCP)
+        prompt = protocol.wrap()
         if protocol.TEXT not in prompt:
             headings = re.findall(r"^#{1,3} .+$", protocol.TEXT, re.MULTILINE)
             missing = [h for h in headings if h not in prompt]
@@ -142,7 +142,7 @@ class EmbeddedVerbatimTests(unittest.TestCase):
         # How a review is driven lives in the briefing and only there, so every
         # tool a review uses is named in it, and so is every part of a
         # topic that is hidden material.
-        briefing = protocol.briefing(protocol.MCP)
+        briefing = protocol.BRIEFING
         for tool in TOOLS:
             self.assertRegex(briefing, _leak_pattern(tool), f"the briefing never names {tool}")
         for hidden in ("cards", "title", "body", "history", "relates"):
@@ -173,7 +173,7 @@ class NoRestatementTests(unittest.TestCase):
         # embedded protocol — the briefing may state mechanics, never restate a
         # rule. (A canary may legitimately appear twice *within* protocol.md;
         # what matters is that the count doesn't grow on the way in.)
-        prompt = flat(protocol.wrap(protocol.MCP))
+        prompt = flat(protocol.wrap())
         text = flat(protocol.TEXT)
         for canary in CANARIES:
             self.assertEqual(
@@ -204,14 +204,14 @@ class CapabilityTests(unittest.TestCase):
     def test_every_capability_is_declared_by_mcp_and_documented(self):
         section = protocol.TEXT.split("## Declared capabilities", 1)
         self.assertEqual(len(section), 2, "protocol.md lost its capabilities section")
-        briefing = protocol.briefing(protocol.MCP)
+        briefing = protocol.BRIEFING
         for cap in protocol.CAPABILITIES:
             self.assertIn(f"`{cap}`", section[1], f"{cap} is undocumented in protocol.md")
             self.assertIn(f'{cap}="', briefing, f"the MCP briefing never declares {cap}")
             self.assertIn(f"- {cap}: ", briefing, f"the MCP briefing never explains {cap}")
 
     def test_mcp_renders_math(self):
-        self.assertIn('renders_math="yes"', protocol.briefing(protocol.MCP))
+        self.assertIn('renders_math="yes"', protocol.BRIEFING)
 
 
 class MaterialTests(unittest.TestCase):
