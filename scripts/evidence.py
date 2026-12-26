@@ -40,7 +40,7 @@ from datetime import datetime, timezone
 
 from fsrs import Rating
 
-from db import STAMP, forget_served, get_connection, load_config
+from db import STAMP, forget_served, get_connection, load_config, setting
 from fsrs_state import FsrsState
 
 # Each kind of evidence: how it is applied, and the grade a review applies.
@@ -57,8 +57,6 @@ EVIDENCE = {
 QUOTED = frozenset({"recalled", "recalled_after_prompting", "recalled_with_hint",
                     "volunteered", "misconception"})
 
-# config.json's "evidence" block updates these key by key.
-DEFAULTS = {"volunteered_weight": 0.5, "max_volunteered_streak": 2}
 
 
 def _volunteered_streak(conn, card_id: int) -> int:
@@ -106,7 +104,6 @@ def record(observations: list[dict], now: datetime | None = None) -> dict:
         return {"error": "each card once per call"}
 
     config = load_config()
-    opts = {**DEFAULTS, **(config.get("evidence") or {})}
     now = now or datetime.now(timezone.utc)
     conn = get_connection()
     try:
@@ -128,8 +125,8 @@ def record(observations: list[dict], now: datetime | None = None) -> dict:
                 done = state.review(grade, now, config)
                 rating, weight, applied, log_json = int(grade), 1.0, "review", done["log_json"]
             elif how == "credit":
-                weight = float(opts["volunteered_weight"])
-                if _volunteered_streak(conn, card_id) >= int(opts["max_volunteered_streak"]):
+                weight = float(setting(config, "volunteered_weight"))
+                if _volunteered_streak(conn, card_id) >= int(setting(config, "max_volunteered_streak")):
                     done, why = None, "streak"
                 else:
                     done, why = state.credit(weight, now, config), "not in review"

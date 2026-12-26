@@ -126,6 +126,14 @@ CONFIG_DEFAULTS = {
     # Recording evidence brings in a fresh draw once fewer targets than this
     # are left in play (scripts/topic.py's after_record).
     "refill_below": 2,
+    # The cosine at or above which an unlinked card is a neighbour, fitted to
+    # the embedding model (scripts/embed.py, NEIGHBOUR_SIMILARITY).
+    "neighbour_similarity": 0.71,
+    # How far a volunteered recall moves stability toward what a Good would
+    # give, and how many in a row may with no review between them
+    # (scripts/evidence.py).
+    "volunteered_weight": 0.5,
+    "max_volunteered_streak": 2,
 }
 
 

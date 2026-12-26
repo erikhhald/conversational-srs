@@ -117,7 +117,7 @@ class _Deck:
         self.links = {}
         self.reviewed_today = {r[0] for r in conn.execute(_REVIEWED_TODAY, (day_start(now),))}
         self.due_bound = day_bound(now)
-        self.floor = float(config.get("neighbour_similarity", embed.NEIGHBOUR_SIMILARITY))
+        self.floor = float(setting(config, "neighbour_similarity"))
         self.ids, self.matrix = embed.vectors(conn, embed.get_embedder())
         self.position = {cid: i for i, cid in enumerate(self.ids or [])}
 

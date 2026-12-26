@@ -41,7 +41,8 @@ MAX_TOKENS = 512
 # fitted to this model: on the deck's 395 cards (2026-11-14), 0.71 is met by
 # 62% of the pairs a link joins and 1.9% of all pairs, as selective as
 # bge-small's 0.75 was. Links come first in a draw anyway, so this is for
-# precision. config.json's "neighbour_similarity" overrides it.
+# precision. It is the default of config's "neighbour_similarity"
+# (db.CONFIG_DEFAULTS), which tests hold equal to this.
 NEIGHBOUR_SIMILARITY = 0.71
 # Threads one run may use.
 THREADS = 4

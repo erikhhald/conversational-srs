@@ -125,7 +125,7 @@ class CreditTests(EvidenceTestCase):
 
     def test_the_weight_is_configurable(self):
         card = self.mature(1)
-        self.record((1, "volunteered"), cfg=dict(self.cfg, evidence={"volunteered_weight": 0.0}))
+        self.record((1, "volunteered"), cfg=dict(self.cfg, volunteered_weight=0.0))
         self.assertAlmostEqual(Card.from_json(self.state(1).card_json).stability, card.stability)
 
     def test_a_run_of_credits_stops_counting_until_a_question_is_asked(self):

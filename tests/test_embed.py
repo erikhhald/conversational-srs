@@ -203,6 +203,13 @@ class StoreTests(tests.DeckTestCase):
         self.assertEqual(embed.card_text("T", "Body.\n"), "T\nBody.")
 
 
+class ThresholdTests(unittest.TestCase):
+
+    def test_the_configs_default_is_the_threshold_fitted_to_the_model(self):
+        import db  # type: ignore
+        self.assertEqual(db.CONFIG_DEFAULTS["neighbour_similarity"], embed.NEIGHBOUR_SIMILARITY)
+
+
 class LoadTests(unittest.TestCase):
 
     def test_no_model_dir_is_no_model(self):
