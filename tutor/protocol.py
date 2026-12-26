@@ -87,11 +87,8 @@ _MCP_MECHANICS = """\
   of a `misconception`: ask about each, and record the answer in a later call.
   `empty` means nothing is left to review: say so and stop.
 - `in_play` sends everything in play again, if you have lost track.
-- A result may carry `protocol`: this briefing again, replacing your copy.
 - When the student asks to record something, `record_concepts` as its
-  description says, then resume. `find_cards`, `recordings` and `stats` are
-  management tools, for looking after the deck outside a review:
-  never call them during one."""
+  description says, then resume."""
 
 
 # A claude.ai custom connector: the client's own Claude conducts the review,

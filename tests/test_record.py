@@ -11,7 +11,6 @@ and the uid is the server's.
 import tests  # installs the sandbox deck; must come first
 
 import unittest
-from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from tutor import config  # noqa: F401  — puts scripts/ on sys.path
@@ -115,39 +114,14 @@ class RecordTests(tests.DeckTestCase):
                          [(card_id, r"\ldots", "Low dots.", "reverse", "u1", 1)])
 
 
-class FindCardsTests(tests.DeckTestCase):
-    """Without a model, by shared words; tests.test_embed holds the model."""
-
-    def test_nothing_to_compare_is_an_error(self):
-        self.assertIn("error", record_idea.find_cards("   "))
-
-    def test_find_cards_answers_with_whole_cards(self):
-        self.insert("Mulct", "To fine, or to swindle: mulcted of his savings.\n")
-        self.insert("Search tree", "A tree kept balanced for fast search.\n")
-        out = record_idea.find_cards("mulct: to fine or swindle, as in mulcted of savings")
-        self.assertEqual(out["cards"][0], {
-            "title": "Mulct", "body": "To fine, or to swindle: mulcted of his savings."})
-        for i in range(15):
-            self.insert(f"Card {i}", f"word {i} shared\n")
-        self.assertEqual(len(record_idea.find_cards("shared word", limit=50)["cards"]),
-                         record_idea.FIND_CARDS_MAX)
-
-
 class FindRelatedManyTests(tests.DeckTestCase):
     """Each claim's own neighbours, for the write script; by shared words here."""
 
     def test_each_text_gets_its_own_neighbours_from_one_deck_read(self):
         self.insert("Dot product", "The dot product sums the products of entries.\n")
         self.insert("Search tree", "A tree kept balanced for fast search.\n")
-        held = []
-
-        @contextmanager
-        def hold():
-            held.append(True)
-            yield
         out = record_idea.find_related_many(
-            ["what the dot product sums", "a balanced tree for fast search"], 1, hold)
-        self.assertEqual(held, [True], "one read for every text, the titles included")
+            ["what the dot product sums", "a balanced tree for fast search"], 1)
         self.assertEqual(out["by"], "shared words")
         self.assertEqual([[r["title"] for r in near] for near in out["related"]],
                          [["Dot product"], ["Search tree"]])

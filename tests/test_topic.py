@@ -15,7 +15,6 @@ import tests  # installs the sandbox deck; must come first
 
 import unittest
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
 
 # The `import tests` above pointed TUTOR_DATA at a throwaway deck before
 # anything could import scripts/db.py, which freezes DATA_DIR at import time.
@@ -148,16 +147,16 @@ class DrawUniformityTests(tests.DeckTestCase):
         conn.close()
         self.assertEqual(self.picks(1), [None])
 
-    def test_available_agrees_with_what_the_draw_would_serve(self):
+    def test_the_tiers_agree_with_what_the_draw_would_serve(self):
         conn = get_connection()
         try:
             clause, params = fsrs_state.servable(conn, self.cfg, self.NOW)
             rows = conn.execute(f"SELECT COUNT(*) {clause}", params).fetchone()[0]
+            tiers = topic.tiers(conn, self.cfg, self.NOW)
         finally:
             conn.close()
         self.assertEqual(rows, 12)
-        with patch.object(topic, "load_config", lambda: self.cfg):
-            self.assertEqual(topic.available(), 12)
+        self.assertEqual(sum(tiers.values()), 12)
 
 
 class PriorityTests(tests.DeckTestCase):

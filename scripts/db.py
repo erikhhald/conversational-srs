@@ -16,7 +16,7 @@ DB_PATH = os.path.join(DATA_DIR, "deck.db")
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 # The review session: which cards are in play — served and not yet
 # recorded — and since when (`mark_served` / `served_at`), which were let go
-# unrecorded (`release`), and when it began and last had the protocol sent. A
+# unrecorded (`release`), and when it began. A
 # dot-file: it is a day's state, not the deck's.
 SERVED_PATH = os.path.join(DATA_DIR, ".session.json")
 
@@ -38,7 +38,6 @@ class Session:
     served: dict[int, datetime] = field(default_factory=dict)
     released: dict[int, datetime] = field(default_factory=dict)
     started_at: datetime | None = None
-    briefed_at: datetime | None = None
 
 
 def _stamp(when) -> datetime | None:
@@ -75,16 +74,14 @@ def load_session() -> Session:
         return Session()
     return Session(served=_ids(data.get("served"), now, SERVED_WINDOW),
                    released=_ids(data.get("released"), now, RELEASED_WINDOW),
-                   started_at=_stamp(data.get("started_at")),
-                   briefed_at=_stamp(data.get("briefed_at")))
+                   started_at=_stamp(data.get("started_at")))
 
 
 def save_session(session: Session) -> None:
     def stamps(ids):
         return {str(k): v.isoformat() for k, v in ids.items()}
     data = {"served": stamps(session.served), "released": stamps(session.released),
-            "started_at": session.started_at.isoformat() if session.started_at else None,
-            "briefed_at": session.briefed_at.isoformat() if session.briefed_at else None}
+            "started_at": session.started_at.isoformat() if session.started_at else None}
     tmp = f"{SERVED_PATH}.tmp"
     with open(tmp, "w") as f:
         json.dump(data, f)
@@ -92,10 +89,8 @@ def save_session(session: Session) -> None:
 
 
 def start_session() -> Session:
-    """A new review, saved and returned: nothing in play, nothing let go, and
-    the protocol just sent."""
-    now = datetime.now(timezone.utc)
-    session = Session(started_at=now, briefed_at=now)
+    """A new review, saved and returned: nothing in play, nothing let go."""
+    session = Session(started_at=datetime.now(timezone.utc))
     save_session(session)
     return session
 

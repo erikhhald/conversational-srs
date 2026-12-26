@@ -20,8 +20,6 @@ the uid is ours.
 `find_related_many` is where each claim of a concept sits: the nearest existing
 cards by embedding (scripts/embed.py), or by shared words when no model is
 loaded, with their text, which the writer judges what is already known by.
-`find_cards` ranks the same way and answers with whole cards: the one way to
-read the deck back from a chat.
 """
 
 import argparse
@@ -29,7 +27,6 @@ import json
 import re
 import sys
 import uuid
-from contextlib import nullcontext
 
 import embed
 from db import get_connection
@@ -111,20 +108,18 @@ def record_cards(cards: list[dict]) -> dict:
     return {"status": "ok", "cards": out}
 
 
-def _ranked(texts: list[str], hold=nullcontext):
+def _ranked(texts: list[str]):
     """(how, per text its [(score, card id)] nearest first, the active cards by
     id) for each of `texts`: by embedding, or by shared words without a model.
-    One deck read for all of them, under `hold` (a server passes its deck
-    lock), so the model is never loaded or run with it held."""
+    One deck read for all of them."""
     embedder = embed.get_embedder()
-    with hold():
-        conn = get_connection()
-        try:
-            rows = {r["id"]: r for r in conn.execute(
-                "SELECT id, title, body FROM cards WHERE active = 1")}
-            ids, matrix = embed.vectors(conn, embedder)
-        finally:
-            conn.close()
+    conn = get_connection()
+    try:
+        rows = {r["id"]: r for r in conn.execute(
+            "SELECT id, title, body FROM cards WHERE active = 1")}
+        ids, matrix = embed.vectors(conn, embedder)
+    finally:
+        conn.close()
     if matrix is not None:
         scores = matrix @ embedder.embed(texts).T
         ranked = [[(float(s), cid) for cid, s in zip(ids, column) if cid in rows]
@@ -144,8 +139,7 @@ def _ranked(texts: list[str], hold=nullcontext):
     return how, ranked, rows
 
 
-def find_related_many(texts: list[str], limit: int = 5, hold=nullcontext,
-                      text_chars: int = 1200) -> dict:
+def find_related_many(texts: list[str], limit: int = 5, text_chars: int = 1200) -> dict:
     """For each of `texts`, the existing cards nearest it, for the write script
     (scripts/write.py), which judges what the deck already says by them: each
     with its title and body (cut at `text_chars`). And every title a link may
@@ -154,7 +148,7 @@ def find_related_many(texts: list[str], limit: int = 5, hold=nullcontext,
     texts = [t.strip() for t in texts]
     if not texts or not all(texts):
         return {"error": "nothing to compare"}
-    how, ranked, rows = _ranked(texts, hold)
+    how, ranked, rows = _ranked(texts)
     related = []
     for scored in ranked:
         near = []
@@ -167,20 +161,6 @@ def find_related_many(texts: list[str], limit: int = 5, hold=nullcontext,
         related.append(near)
     return {"status": "ok", "by": how, "related": related,
             "titles": {r["title"].lower(): r["title"] for r in rows.values()}}
-
-
-FIND_CARDS_MAX = 10
-
-
-def find_cards(text: str, limit: int = 5, hold=nullcontext) -> dict:
-    """The cards nearest `text`, whole: each its title and body."""
-    text = text.strip()
-    if not text:
-        return {"error": "nothing to search for"}
-    limit = max(1, min(int(limit), FIND_CARDS_MAX))
-    _, [scored], rows = _ranked([text], hold)
-    return {"cards": [{"title": rows[cid]["title"], "body": rows[cid]["body"].strip()}
-                      for _, cid in scored[:limit]]}
 
 
 if __name__ == "__main__":

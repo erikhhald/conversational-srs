@@ -38,16 +38,12 @@ Four steps, the second and the last against the deck, the others not:
    state, and their embeddings, all the cards or none.
 
 Each model run has a timeout of its own (`SPLIT_SECONDS`, `WRITE_SECONDS`).
-A server that reviews while it records passes its deck lock as `hold`, held
-for the second and last steps only, so the writer's minutes never hold up a
-review.
 """
 
 import argparse
 import json
 import os
 import sys
-from contextlib import nullcontext
 
 import llm
 import record_idea
@@ -362,12 +358,10 @@ def compose(said: str, claims: list[str], related: list[list[dict]],
 
 # --- the four steps ---------------------------------------------------------
 
-def write_concept(said: str, concept: str, writer, hold=nullcontext) -> dict:
+def write_concept(said: str, concept: str, writer) -> dict:
     """Split what the student `said` (with `concept`, the chat's version of it
     standing alone), write up what the deck doesn't hold with `writer`
-    (scripts/llm.py), and record it. `hold` is entered around the deck read
-    and the record (a server passes its deck lock), never around the
-    model or the writer.
+    (scripts/llm.py), and record it.
 
     Returns {"recorded": [{"title", "claims"}], "already_known": [{"claim",
     "card"}], "dropped", "unlinked"}, or {"error"}."""
@@ -379,13 +373,12 @@ def write_concept(said: str, concept: str, writer, hold=nullcontext) -> dict:
     if "error" in parts:
         return parts
     claims = parts["claims"]
-    found = record_idea.find_related_many(claims, RELATED_PER_CLAIM, hold, NEIGHBOUR_CHARS)
+    found = record_idea.find_related_many(claims, RELATED_PER_CLAIM, NEIGHBOUR_CHARS)
     composed = compose(said, claims, found["related"], found["titles"], writer)
     if "error" in composed:
         return composed
     if composed["cards"]:
-        with hold():
-            out = record_idea.record_cards(composed["cards"])
+        out = record_idea.record_cards(composed["cards"])
         if "error" in out:
             return out
     return {

@@ -10,7 +10,6 @@ runner. Without a model, neighbours come by shared words.
 import tests  # installs the sandbox deck; must come first
 
 import unittest
-from contextlib import contextmanager
 
 from tutor import config  # noqa: F401  — puts scripts/ on sys.path
 
@@ -50,10 +49,10 @@ class WriteTests(tests.DeckTestCase):
         finally:
             conn.close()
 
-    def write(self, writer, concept=CONCEPT, said=None, **kw):
+    def write(self, writer, concept=CONCEPT, said=None):
         """Write `concept` up, the student having said `said` (by default,
         the concept's own words)."""
-        return write.write_concept(concept if said is None else said, concept, writer, **kw)
+        return write.write_concept(concept if said is None else said, concept, writer)
 
     def test_a_concept_is_split_written_up_recorded_and_scheduled(self):
         out = self.write(tests.concept_writer([CLAIM], cards(card(TITLE, BODY, 1))))
@@ -232,25 +231,6 @@ class WriteTests(tests.DeckTestCase):
             [CLAIM], cards(card(TITLE, "By [[Dot produkt|dot products]].\n", 1)), fail))
         self.assertEqual(self.recorded()[0]["body"], "By dot products.")
         self.assertEqual(out["unlinked"], [{"title": TITLE, "links": ["Dot produkt"]}])
-
-    def test_the_writer_runs_outside_the_deck(self):
-        held = []
-
-        @contextmanager
-        def hold():
-            held.append(True)
-            try:
-                yield
-            finally:
-                held.pop()
-
-        def check(task):
-            self.assertEqual(held, [], "the writer never runs with the deck held")
-            return cards(card(TITLE, BODY, 1))
-        writer = tests.concept_writer([CLAIM], check)
-        out = self.write(writer, hold=hold)
-        self.assertEqual(len(out["recorded"]), 1)
-        self.assertEqual(len(writer.tasks), 2)
 
     def test_what_the_concept_says_beyond_their_words_is_reported_dropped(self):
         out = self.write(tests.concept_writer([CLAIM], cards(card(TITLE, BODY, 1)),

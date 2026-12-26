@@ -73,7 +73,7 @@ long chat that has summarized its early turns still has it.
 (`relates`). tutor/protocol.py shapes it for the tutor.
 
 `tiers()` counts the cards each tier would serve, with the same filter as the
-pick, and `available()` is their sum.
+pick.
 
 Drawing records which cards were served and when (`db.mark_served`), which
 times their reviews and which evidence.record requires before it records
@@ -184,11 +184,6 @@ def tiers(conn=None, config=None, now: datetime | None = None) -> dict:
     finally:
         if own:
             conn.close()
-
-
-def available(conn=None, config=None) -> int:
-    """How many cards a draw could take an anchor from right now, both tiers together."""
-    return sum(tiers(conn, config).values())
 
 
 class _Deck:

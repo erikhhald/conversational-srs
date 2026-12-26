@@ -84,17 +84,13 @@ CONSUMER_SOURCES = tuple(sorted(
     + [os.path.join(PROJECT_ROOT, "README.md")]
 ))
 
-# Anything naming a tool, a script, a path or a past transport's mechanics makes
-# the protocol un-shareable: how a topic arrives and how evidence is recorded
-# belong in a briefing. Two of the MCP tools are ordinary words ("stats",
-# "sync"), so each leak is matched as a whole token — see `_leak_pattern`.
-TOOLS = ("begin_review", "record_evidence", "in_play", "find_cards", "record_concepts",
-         "recordings", "stats")
+# Anything naming a tool, a script, a path or a transport's mechanics makes the
+# protocol un-shareable: how a topic arrives and how evidence is recorded belong
+# in a briefing. Each leak is matched as a whole token — see `_leak_pattern`.
+TOOLS = ("begin_review", "record_evidence", "in_play", "record_concepts")
 TRANSPORT_LEAKS = TOOLS + (
-    "next_card", "record_score", "propose_grade", "submit_notes", "AskUserQuestion",
-    "get_next", "record_fluency", ".card_content.json", "/Users/", "<surface",
-    "THEIR SCREEN", "due_count", "sync_cards", "python3", "card_id", "ask_directly",
-    "next_topic", "find_related", "record_idea",
+    "card_id", "ask_directly", "surfaced", "python3", "/Users/", "record_idea",
+    "find_related", "<surface",
 )
 
 
@@ -144,7 +140,7 @@ class EmbeddedVerbatimTests(unittest.TestCase):
 
     def test_the_mcp_briefing_names_its_tools(self):
         # How a review is driven lives in the briefing and only there, so every
-        # tool the connector exposes is named in it, and so is every part of a
+        # tool a review uses is named in it, and so is every part of a
         # topic that is hidden material.
         briefing = protocol.briefing(protocol.MCP)
         for tool in TOOLS:
