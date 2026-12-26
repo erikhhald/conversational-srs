@@ -127,13 +127,29 @@ def add_card(card_id, *, scheduled=True, due=None, card_json=None, state=None,
         log_review(card_id, reviewed)
 
 
+class StubWriter:
+    """A writer for scripts/write.py that answers every call with `answer`, or
+    with `answer(task)` when it is callable (which may raise WriterError), and
+    keeps each call in `tasks` as a task with its `system`, `prompt` and
+    `schema`."""
+
+    def __init__(self, answer):
+        self.answer, self.tasks = answer, []
+
+    def __call__(self, system, prompt, schema):
+        from types import SimpleNamespace
+
+        task = SimpleNamespace(system=system, prompt=prompt, schema=schema)
+        self.tasks.append(task)
+        return self.answer(task) if callable(self.answer) else self.answer
+
+
 def concept_writer(claims, *answers, dropped=()):
-    """An llm.Stub writer for a concept (scripts/write.py): it splits the
-    concept into `claims` (and `dropped`), and answers each write-up with the
-    next of `answers` (the last again once they run out), each a dict as the
-    write schema has it, or a function of the task."""
-    import llm  # scripts/ — on sys.path via tutor.config
-    import write
+    """A StubWriter for a concept: it splits the concept into `claims` (and
+    `dropped`), and answers each write-up with the next of `answers` (the last
+    again once they run out), each a dict as the write schema has it, or a
+    function of the task."""
+    import write  # scripts/ — on sys.path via tutor.config
 
     writes = list(answers) or [{"covered": [], "cards": []}]
 
@@ -142,7 +158,7 @@ def concept_writer(claims, *answers, dropped=()):
             return {"claims": list(claims), "dropped": list(dropped)}
         reply = writes.pop(0) if len(writes) > 1 else writes[0]
         return reply(task) if callable(reply) else reply
-    return llm.Stub(answer)
+    return StubWriter(answer)
 
 
 class TempDeckTestCase(unittest.TestCase):

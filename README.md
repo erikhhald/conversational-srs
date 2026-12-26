@@ -232,9 +232,9 @@ can't recall. Four steps:
 An addition to something known is a new card that links to it: it gets its own
 schedule, and the link pulls it into a review beside that card.
 
-The model is reached through `scripts/llm.py`: a `Task` (instructions, a
-prompt, a JSON Schema for the answer) in, a dict out. The backend this ran on
-belonged to the server and isn't included; the tests answer with `llm.Stub`.
+The writer is any function `ask(system, prompt, schema) -> dict` that has a
+language model answer with JSON in the schema's shape. The one this ran on
+belonged to the server and isn't included; the tests answer with a stub.
 
 ## The protocol
 

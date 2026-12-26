@@ -3,8 +3,8 @@ checked against the deck, what is new written up, checked, and recorded.
 
 Run: python3 -m unittest tests.test_write
 
-Every writer here is llm.Stub (tests.concept_writer); tests.test_llm holds the
-runner. Without a model, neighbours come by shared words.
+Every writer here is a tests.StubWriter. Without a model, neighbours come by
+shared words.
 """
 
 import tests  # installs the sandbox deck; must come first
@@ -13,7 +13,6 @@ import unittest
 
 from tutor import config  # noqa: F401  — puts scripts/ on sys.path
 
-import llm  # type: ignore
 import record_idea  # type: ignore
 import write  # type: ignore
 from db import get_connection  # type: ignore
@@ -113,13 +112,11 @@ class WriteTests(tests.DeckTestCase):
         self.assertEqual(split.schema, write.SPLIT_SCHEMA)
         self.assertIn(f"<said>\n{said}\n</said>", split.prompt)
         self.assertIn(f"<concept>\n{concept}\n</concept>", split.prompt)
-        self.assertEqual(split.timeout, write.SPLIT_SECONDS)
         with open(write.BRIEF_PATH, encoding="utf-8") as f:
             self.assertTrue(compose.system.startswith(f.read().rstrip()))
         with open(write.STYLE_GUIDE_PATH, encoding="utf-8") as f:
             self.assertTrue(compose.system.endswith(f.read()), "the style guide verbatim")
         self.assertEqual(compose.schema, write.SCHEMA)
-        self.assertEqual(compose.timeout, write.WRITE_SECONDS)
         p = compose.prompt
         self.assertIn(f"<said>\n{said}\n</said>", p)
         self.assertNotIn("Halmos", p, "the write sees their words, never the chat's concept")
@@ -217,16 +214,16 @@ class WriteTests(tests.DeckTestCase):
 
     def test_a_writer_that_fails_records_nothing(self):
         def fail(task):
-            raise llm.LLMError("timed out")
+            raise write.WriterError("timed out")
         self.assertIn("couldn't split the concept into claims: timed out",
-                      self.write(llm.Stub(fail))["error"])
+                      self.write(tests.StubWriter(fail))["error"])
         self.assertIn("couldn't write the concept up: timed out",
                       self.write(tests.concept_writer([CLAIM], fail))["error"])
         self.assertEqual(self.recorded(), [])
 
     def test_a_retry_that_fails_leaves_the_first_answer(self):
         def fail(task):
-            raise llm.LLMError("no second answer")
+            raise write.WriterError("no second answer")
         out = self.write(tests.concept_writer(
             [CLAIM], cards(card(TITLE, "By [[Dot produkt|dot products]].\n", 1)), fail))
         self.assertEqual(self.recorded()[0]["body"], "By dot products.")
@@ -250,8 +247,9 @@ class WriteTests(tests.DeckTestCase):
         self.assertEqual(writer.tasks, [])
 
     def test_a_split_outside_the_shape_writes_nothing(self):
-        for claims, why in (([], "no claim"), (["  "], "no claim"),
-                            ([f"Claim {i}" for i in range(write.MAX_CLAIMS + 1)], "Record it in parts"),
+        for claims, why in (([], "isn't a list of claims"), (["  "], "no claim"),
+                            ([f"Claim {i}" for i in range(write.MAX_CLAIMS + 1)],
+                             "isn't a list of claims"),
                             (["x" * (write.MAX_CLAIM_CHARS + 1)], "characters")):
             with self.subTest(why=why):
                 writer = tests.concept_writer(claims, cards(card(TITLE, BODY, 1)))
@@ -259,7 +257,8 @@ class WriteTests(tests.DeckTestCase):
                 self.assertEqual(len(writer.tasks), 1, "no write-up")
         for bad in ({}, {"claims": "x"}, {"claims": [1]}, {"claims": ["x"], "dropped": "y"}):
             with self.subTest(bad=bad):
-                self.assertIn("isn't a list of claims", self.write(llm.Stub(bad))["error"])
+                self.assertIn("isn't a list of claims",
+                              self.write(tests.StubWriter(bad))["error"])
 
     def test_an_answer_outside_the_shape_is_refused(self):
         for bad in ([], {"cards": "x", "covered": []}, cards("x"), cards({"title": TITLE}),
