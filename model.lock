@@ -1,0 +1,6 @@
+# The card embedder's model (scripts/embed.py), each file pinned by sha256:
+# <sha256> <file> <url>. Put both files in one directory and point
+# TUTOR_MODEL_DIR at it. bge-large-en-v1.5, full-precision ONNX — BAAI's own
+# export, at the model repo's commit (MIT).
+69ed3f810d3b6d13f70dff9ca89966f39c0a0e877fb88211be7bcc070df2a2ce model.onnx https://huggingface.co/BAAI/bge-large-en-v1.5/resolve/d4aa6901d3a41ba39fb536a557fa166f842b0e09/onnx/model.onnx
+07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3 vocab.txt https://huggingface.co/BAAI/bge-large-en-v1.5/resolve/d4aa6901d3a41ba39fb536a557fa166f842b0e09/vocab.txt

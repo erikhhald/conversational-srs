@@ -1,0 +1,12 @@
+# A deck: keep it out of the code.
+*.db
+*.db-wal
+*.db-shm
+config.json
+.session.json
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.DS_Store

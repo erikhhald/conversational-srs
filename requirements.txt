@@ -1,0 +1,7 @@
+# The versions the suite last passed with.
+fsrs==6.3.2
+
+# scripts/embed.py — the card embedder (ONNX). The model files themselves are
+# pinned by hash in model.lock, not installed by pip.
+onnxruntime==1.31.1
+numpy==2.5.4
