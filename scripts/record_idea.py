@@ -14,8 +14,8 @@ into a review beside that card (scripts/topic.py).
 state.
 
 What a chat records is untrusted — the tutor is handed it later as hidden
-material — so it is bounded and shaped by the server: the title is checked and
-the uid is ours.
+material — so it is bounded and shaped here: the title is checked and the uid
+is ours.
 
 `find_related_many` is where each claim of a concept sits: the nearest existing
 cards by embedding (scripts/embed.py), or by shared words when no model is

@@ -1,6 +1,6 @@
 """Record what the tutor saw about each card, and schedule from it.
 
-A review used to be one card, one rating. A conversation produces *evidence*:
+A review isn't one card, one rating. A conversation produces *evidence*:
 about several cards at once, some asked about and some not, some recalled
 unaided and some only after help. Each observation names one card and one
 of the kinds in `EVIDENCE`, and becomes exactly one `review_logs` row:
@@ -61,10 +61,6 @@ QUOTED = frozenset({"recalled", "recalled_after_prompting", "recalled_with_hint"
 DEFAULTS = {"volunteered_weight": 0.5, "max_volunteered_streak": 2}
 
 
-def settings(config: dict) -> dict:
-    return {**DEFAULTS, **(config.get("evidence") or {})}
-
-
 def _volunteered_streak(conn, card_id: int) -> int:
     """How many credits the card has had since its last full review."""
     streak = 0
@@ -110,7 +106,7 @@ def record(observations: list[dict], now: datetime | None = None) -> dict:
         return {"error": "each card once per call"}
 
     config = load_config()
-    opts = settings(config)
+    opts = {**DEFAULTS, **(config.get("evidence") or {})}
     now = now or datetime.now(timezone.utc)
     conn = get_connection()
     try:
@@ -168,8 +164,7 @@ def record(observations: list[dict], now: datetime | None = None) -> dict:
         conn.commit()
     finally:
         conn.close()
-    for card_id in closed:
-        forget_served(card_id)
+    forget_served(*closed)
     return {"status": "ok", "results": results}
 
 

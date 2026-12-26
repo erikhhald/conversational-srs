@@ -54,10 +54,9 @@ def hard_min_interval(p: Placement, opts: dict) -> datetime | None:
 def day_granularity(p: Placement, opts: dict) -> datetime | None:
     """Collapse a due date onto the day it falls on.
 
-    Scheduling here is discrete: a card is due on a *day*, not at a moment.
-    topic.py then draws uniformly from everything due, so a time of day would
-    only impose an ordering the deck doesn't want — and would hide a card for
-    part of the very day it came due.
+    Scheduling here is discrete: a card is due on a *day*, not at a moment. The
+    draw (topic.py) never orders by due time, so a time of day would only hide
+    a card for part of the very day it came due.
 
     Sub-day placements collapse too. A 10-minute learning step becomes "today",
     which is what it already meant in practice: what actually keeps such a card

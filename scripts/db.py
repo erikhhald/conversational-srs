@@ -40,41 +40,23 @@ class Session:
     started_at: datetime | None = None
 
 
-def _stamp(when) -> datetime | None:
-    try:
-        at = datetime.fromisoformat(when)
-    except (TypeError, ValueError):
-        return None
-    return at if at.tzinfo is not None else None
-
-
-def _ids(raw, now: datetime, window: timedelta) -> dict[int, datetime]:
-    out = {}
-    for key, when in (raw or {}).items() if isinstance(raw, dict) else ():
-        at = _stamp(when)
-        try:
-            card_id = int(key)
-        except (TypeError, ValueError):
-            continue
-        if at is not None and now - window <= at <= now:
-            out[card_id] = at
-    return out
-
-
 def load_session() -> Session:
     """The session as of now: serves within SERVED_WINDOW, releases within
     RELEASED_WINDOW. A missing or unreadable file is an empty session."""
     now = datetime.now(timezone.utc)
+
+    def recent(stamps: dict, window: timedelta) -> dict[int, datetime]:
+        return {int(k): at for k, v in stamps.items()
+                if now - window <= (at := datetime.fromisoformat(v)) <= now}
     try:
         with open(SERVED_PATH) as f:
             data = json.load(f)
-    except (OSError, ValueError):
+        started = data["started_at"]
+        return Session(served=recent(data["served"], SERVED_WINDOW),
+                       released=recent(data["released"], RELEASED_WINDOW),
+                       started_at=datetime.fromisoformat(started) if started else None)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return Session()
-    if not isinstance(data, dict):
-        return Session()
-    return Session(served=_ids(data.get("served"), now, SERVED_WINDOW),
-                   released=_ids(data.get("released"), now, RELEASED_WINDOW),
-                   started_at=_stamp(data.get("started_at")))
 
 
 def save_session(session: Session) -> None:
@@ -105,10 +87,10 @@ def mark_served(*card_ids: int) -> None:
     save_session(session)
 
 
-def forget_served(card_id: int) -> None:
-    """Record that `card_id`'s serve has been scored."""
+def forget_served(*card_ids: int) -> None:
+    """Record that `card_ids`' serves have been scored."""
     session = load_session()
-    if session.served.pop(card_id, None) is not None:
+    if [c for c in card_ids if session.served.pop(c, None) is not None]:
         save_session(session)
 
 

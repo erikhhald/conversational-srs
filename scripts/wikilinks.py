@@ -3,7 +3,7 @@
 A link is card content, written by whoever wrote the card (a recorded concept
 came from a chat), so the pattern runs in linear time: target, heading and
 alias exclude `[` and newlines, so a run of `[[` can't be re-scanned from every
-position (it was quadratic: 100 000 of them froze the server on the draw).
+position (quadratically: 100 000 of them would freeze the draw).
 """
 
 import re
