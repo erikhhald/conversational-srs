@@ -22,10 +22,10 @@ of the kinds in `EVIDENCE`, and becomes exactly one `review_logs` row:
 
 What the student never said is no evidence at all, and gets no row.
 
-A card is recorded once per serve: a review or credit closes it, so a card
+A review or credit closes the card's serve (`db.forget_served`), so a card
 explained earlier in a topic can't be "recalled" from that explanation later.
-An observation leaves it open. Only a card a topic served can be
-recorded.
+An observation leaves it open. `record` takes what it is given: that each card
+is in play (`db.served_at`) is the caller's to check.
 
 `log_json` holds FSRS's ReviewLog for a review, and a `{"credit": …}` or
 `{"observation": …}` record otherwise: `optimize.py` fits only ReviewLogs, so

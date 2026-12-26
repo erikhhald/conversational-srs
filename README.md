@@ -136,10 +136,12 @@ its session note. Each observation is one `review_logs` row, applied as:
   *Again* takes a 300-day card to about five days, too much to hang on a
   remark.
 
-Evidence is recorded only about cards actually served to this session, once per
-serve: a card's own text is untrusted and mustn't get the tutor to record
-cards it was never shown. Only a real review is fit by the optimizer; credits
-and observations are not.
+A review or credit closes the card's serve, so a card explained earlier in a
+review can't be "recalled" from that explanation later. Evidence should name
+only cards in play (`db.served_at` says which), so a card's own text can't get
+the tutor to record cards it was never shown; the server checked that, and
+`evidence.record` takes what it is given. Only a real review is fit by the
+optimizer; credits and observations are not.
 
 ## Scheduling
 

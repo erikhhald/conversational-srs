@@ -32,12 +32,6 @@ COOLDOWN = timedelta(minutes=10)
 # on it would never close.
 STUDIED = "c.id IN (SELECT card_id FROM review_logs)"
 
-# The priority set, in the one order that makes it the same set every time it
-# is recomputed: oldest due first, ties by row id. A membership cut, never the
-# serving order.
-PRIORITY_ORDER = "ORDER BY s.due ASC, c.id ASC"
-
-
 def _review_duration_ms(card_id: int, now: datetime) -> int | None:
     """Estimate review duration as the time since topic.py served this card.
 
@@ -196,15 +190,6 @@ def servable(conn, config: dict, now: datetime) -> tuple[str, tuple]:
             AND (r.last_review IS NULL OR r.last_review <= ?)
             AND ({STUDIED}{admitted})"""
     return clause, (day_bound(now), (now - COOLDOWN).strftime(STAMP))
-
-
-def reviewed_today(conn, now: datetime) -> int:
-    """Distinct cards reviewed since 00:00Z — what `topic.priority_slots`
-    spends the day's priority tier against."""
-    return conn.execute(
-        "SELECT COUNT(DISTINCT card_id) FROM review_logs WHERE reviewed_at >= ?",
-        (day_start(now),),
-    ).fetchone()[0]
 
 
 # --- intake -------------------------------------------------------------------

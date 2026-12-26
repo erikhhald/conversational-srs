@@ -1,83 +1,24 @@
 """Bring cards into play: a due card, and the cards around it.
 
-A review is one conversation that cards keep coming into. Each **draw** brings
-in an **anchor** — a due card — and cards near it, which the tutor may bring
-in and credit. A card is written to stand on its own, so what surrounds it in
-a review is what comes in with it. A card is **in play** from its draw until
-evidence about it is recorded (db.Session: served and not yet recorded). Each
-has a **role**:
+A review is one conversation that cards keep coming into (README.md, A review
+is a stream). Each **draw** brings an **anchor** — a due card — and the cards
+nearest it, each a **target** (due: the tutor needs evidence about it) or a
+**bonus** (studied and not due: evidence about it counts, nothing requires
+it). A card is **in play** from its draw until evidence about it is recorded
+(db.Session).
 
-- **target** — due (scripts/fsrs_state.py: due, past the cooldown, studied or
-  in the day's intake). The tutor needs evidence about it.
-- **bonus** — studied, in Review state, not due, not reviewed today. Nothing
-  requires it; evidence that turns up is recorded at its true retrievability,
-  so an early recall is credited at the little it is worth.
+`begin` starts a review and draws its opening; `after_record` lets go of
+untouched bonuses, flags targets that have waited, and draws again once fewer
+than `refill_below` targets are left; `in_play` sends everything in play
+again.
 
-**When.** `begin` starts a review and draws its opening. After evidence is
-recorded, `after_record` draws again once fewer than `refill_below` targets are
-left in play, so the review runs on, one draw after another, until nothing is
-left to draw; then it says so (`empty`). At most `stage_size` cards are in
-play, and a draw brings at most `topic_size`.
-
-**What is near: spreading activation.** A candidate's score is the sum, over
-the session's **sources**, of how strongly each pulls it: every card in play
-(weight 1), and every one recorded this session (`WALK_WINDOW`, and since the
-review began), weighted `0.5 ** (age / FOCUS_HALF_LIFE)` where age counts the
-record calls since. A sum, not a max: a card near two things in play outranks
-one near one. How strongly a source pulls:
-
-- a link, `LINK_PULL`, by which way it points and how the source went: a link
-  goes out from the card that uses a concept to the concept's card, so after a
-  recall the cards that build on it pull harder (extension), and after a lapse
-  what it builds on pulls (diagnosis) while nothing built on it pulls at all —
-  that would test the correction the student was just given;
-- otherwise the embedding's cosine (scripts/embed.py), when it is
-  `neighbour_similarity` or above: what the deck calls similar.
-
-A candidate is never its own source, or a card just lapsed would outscore every
-neighbour and come straight back after its cooldown.
-
-**The anchor is drawn by tier**, then by score: the day's `priority_oldest`
-oldest due cards while any is left (and not already in play), then everything
-else. Within the tier it is the candidate the session pulls hardest; when
-nothing in the tier is similar to anything the session has had, it is the one
-*furthest* from all of it (`_anchor`): a fresh start, rather than the nearest
-of the unrelated, which would read as a strained segue. Uniform among ties,
-and over the whole tier when the session has had nothing. The rest of a draw
-is the highest-scoring targets, then bonuses (at most `MAX_BONUS` in play),
-each pick pulling on the next so a draw hangs together. A neighbour may come
-from either tier. The tiers:
-
-- **priority** — the day's `priority_oldest` (default 10) oldest due cards,
-  served before anything else. The set is not stored anywhere: `priority_ids()`
-  finds it again from the day's review history each time it is asked, so a
-  session that stops after three of them and a fresh process an hour later
-  agree on which seven are left. Every card reviewed today spends a slot, a
-  neighbour's included, so the tier opens fewer draws than `priority_oldest`.
-- **the rest** — every other servable card, drawn from only once the priority
-  set is spent.
-
-**Kept apart.** A reverse card (its title is the answer) is drawn only when
-nothing is in play, alone, and nothing more is drawn until it is recorded:
-another card's text can name the very title it asks for. A card let go
-unrecorded (`db.release`) isn't drawn again for a while when anything else is
-left to draw.
-
-**Ageing.** A card's age is the record calls since it was served. A bonus
-untouched for `BONUS_TTL` is let go: silence is no evidence. A target waiting
-`STALE_AFTER` is flagged `stale`, and its material is sent again once, so a
-long chat that has summarized its early turns still has it.
-
-**What each card carries**: its title, branch and body, its history in brief
-(scripts/history.py), and how it relates to the cards the session has seen
-(`relates`). tutor/protocol.py shapes it for the tutor.
-
-`tiers()` counts the cards each tier would serve, with the same filter as the
-pick.
-
-Drawing records which cards were served and when (`db.mark_served`), which
-times their reviews and which evidence.record requires before it records
-anything about one.
+Nearness is spreading activation: a candidate's score is the sum, over the
+session's sources (everything in play, and what was recorded lately, fading
+with `FOCUS_HALF_LIFE`), of each one's pull — a link's by `LINK_PULL`, else
+the embedding's cosine at `neighbour_similarity` or above. The anchor comes
+from the priority tier while it lasts (`priority_ids`), then from the rest:
+the candidate pulled hardest, or a fresh start furthest from everything when
+nothing similar is left (`_anchor`).
 """
 
 import bisect
@@ -90,7 +31,7 @@ import embed
 import history
 import wikilinks
 from db import STAMP, day_bound, day_start, get_connection, load_config, setting
-from fsrs_state import PRIORITY_ORDER, STUDIED, reviewed_today, servable
+from fsrs_state import STUDIED, servable
 
 # What counts as "this session": evidence recorded within this long (and since
 # the review began). Past it, a review is a fresh start and its first anchor is
@@ -126,64 +67,42 @@ MAX_RELATES = 5
 _REVIEWED_TODAY = "SELECT card_id FROM review_logs WHERE reviewed_at >= ?"
 
 
-def priority_slots(conn, config: dict, now: datetime) -> int:
-    """How many of today's `priority_oldest` slots are still unspent.
-
-    A slot is spent by reviewing a card — any card, a topic's other members
-    included — so the count of distinct cards reviewed today is the count of
-    slots spent: the rest tier is only ever an anchor's pool while no priority
-    card is servable, so whatever was reviewed today was reviewed in a topic
-    the tier opened, or after it closed. Nothing has to be written down for the
-    day to be looked back on.
-    """
-    return max(0, int(setting(config, "priority_oldest")) - reviewed_today(conn, now))
-
-
 def priority_ids(conn, config: dict, now: datetime,
                  clause: str | None = None, params: tuple = ()) -> list[int]:
-    """The cards in today's priority tier, oldest first.
+    """The cards in today's priority tier: the day's unspent slots filled with
+    the oldest servable cards not yet reviewed today, oldest first.
 
-    The unspent slots (`priority_slots`) filled with the oldest servable cards
-    not yet reviewed today. Recomputed from the database on every call, and
-    deterministic given it, so every process that asks during the day sees the
-    same set shrinking as it is worked through — never a fresh ten. A card
-    reviewed today stays out however due it still is (an *Again* brings it back
-    the same day): it has had its turn, and comes round again from the rest.
+    A slot is spent by reviewing any card, a draw's other members included: the
+    rest tier only opens once no priority card is servable, so every card
+    reviewed today spent one. Nothing is written down — the set is recomputed
+    from the day's reviews, so every process that asks sees the same set
+    shrinking as it is worked through, never a fresh ten. A card reviewed today
+    stays out however due it still is (an *Again* brings it back the same
+    day): it has had its turn, and comes round again from the rest. Ties in
+    due date go by id, so the set is the same every time.
     """
-    slots = priority_slots(conn, config, now)
+    today = day_start(now)
+    spent = conn.execute(f"SELECT COUNT(DISTINCT card_id) FROM ({_REVIEWED_TODAY})",
+                         (today,)).fetchone()[0]
+    slots = int(setting(config, "priority_oldest")) - spent
     if slots <= 0:
         return []
     if clause is None:
         clause, params = servable(conn, config, now)
     rows = conn.execute(
-        f"""SELECT c.id {clause}
-              AND c.id NOT IN ({_REVIEWED_TODAY})
-            {PRIORITY_ORDER}
-            LIMIT ?""",
-        params + (day_start(now), slots),
-    ).fetchall()
+        f"""SELECT c.id {clause} AND c.id NOT IN ({_REVIEWED_TODAY})
+            ORDER BY s.due, c.id LIMIT ?""",
+        params + (today, slots)).fetchall()
     return [row[0] for row in rows]
 
 
-def tiers(conn=None, config=None, now: datetime | None = None) -> dict:
-    """How many cards each tier of a draw could take an anchor from right now.
-
-    `{"priority": p, "rest": r}`. Run over the same clause as the pick, so
-    the counts agree with it exactly — cooldown and the day's intake included,
-    and the priority count is `priority_ids`'.
-    """
-    own = conn is None
-    conn = conn or get_connection()
-    try:
-        config = config or load_config()
-        now = now or datetime.now(timezone.utc)
-        clause, params = servable(conn, config, now)
-        total = conn.execute(f"SELECT COUNT(*) {clause}", params).fetchone()[0]
-        priority = len(priority_ids(conn, config, now, clause, params))
-        return {"priority": priority, "rest": total - priority}
-    finally:
-        if own:
-            conn.close()
+def tiers(conn, config: dict, now: datetime) -> dict:
+    """How many cards each tier of a draw could take an anchor from:
+    `{"priority": p, "rest": r}`, over the same clause as the pick."""
+    clause, params = servable(conn, config, now)
+    total = conn.execute(f"SELECT COUNT(*) {clause}", params).fetchone()[0]
+    priority = len(priority_ids(conn, config, now, clause, params))
+    return {"priority": priority, "rest": total - priority}
 
 
 class _Deck:
@@ -286,8 +205,6 @@ def _stage(conn, now: datetime, session: db.Session, deck: _Deck) -> _Stage:
 def _pull(deck: _Deck, scores: dict[int, float], source: int, weight: float,
           outcome: str | None, floor: float) -> None:
     """Add `source`'s pull on each card in `scores`, in place."""
-    if source not in deck.rows:
-        return
     others = [c for c in scores if c != source]
     builds_on, rests_on = LINK_PULL[outcome]
     for c, cos in zip(others, deck.cosine(source, others)):
@@ -311,17 +228,15 @@ def _scores(deck: _Deck, candidates, sources, floor: float) -> dict[int, float]:
 def _anchor(deck: _Deck, candidates: list[int], sources) -> int:
     """The candidate the session pulls hardest, counting only what is similar
     (a link, a cosine at the floor); when none is, the one furthest from
-    everything the session has had. Uniform among ties, so among all of them
-    when the session has had nothing.
+    everything the session has had, since the nearest of the unrelated would
+    read as a strained segue. Uniform among ties, so among all of them when the
+    session has had nothing.
 
     Far is measured by every cosine, however low, with each link pulling
     evenly: a card built on one just lapsed is pulled by nothing (its test
-    would be the correction just given), and must not pass for far.
-
-    Not by the backlog's age — "oldest day first" is a strict march through it
-    a day at a time, and a day's worth of cards is a batch written together, so
-    it would surface as run after run of neighbouring cards. Age decides the
-    tier, never the pick."""
+    would be the correction just given), and must not pass for far. Never by
+    due date: a day's due cards are mostly a batch written together, so oldest
+    first would serve run after run of neighbours."""
     similar = _scores(deck, candidates, sources, deck.floor)
     best = max(similar.values())
     if best > 0:
@@ -335,7 +250,7 @@ def _anchor_pool(deck: _Deck, ids, stage: _Stage) -> list[int]:
     """`ids` an anchor may be drawn from: never one in play, and no reverse
     card while a target is; preferably none let go this session."""
     targets_in_play = "target" in stage.roles.values()
-    pool = [c for c in ids if c in deck.rows and c not in stage.in_play
+    pool = [c for c in ids if c not in stage.in_play
             and not (targets_in_play and deck.reverse(c))]
     preferred = [c for c in pool if c not in stage.released]
     return preferred or pool
@@ -413,7 +328,7 @@ def _relates(deck: _Deck, cid: int, others) -> dict[int, str]:
     way in, and a reverse card's title is its answer."""
     if deck.reverse(cid):
         return {}
-    others = [o for o in others if o != cid and o in deck.rows and not deck.reverse(o)]
+    others = [o for o in others if o != cid and not deck.reverse(o)]
     found = []
     for o, cos in zip(others, deck.cosine(cid, others)):
         how = deck.relation(cid, o)

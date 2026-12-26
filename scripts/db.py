@@ -20,10 +20,10 @@ CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 # dot-file: it is a day's state, not the deck's.
 SERVED_PATH = os.path.join(DATA_DIR, ".session.json")
 
-# How long a served card stays recordable. A review is timed from its serve,
-# and evidence is recorded only about a card served in this window, once per
-# serve (scripts/evidence.py): a card's own text can't get the tutor to record
-# evidence about cards it was never shown.
+# How long a served card stays in play. A review is timed from its serve. A
+# caller should record evidence only about cards in play (`served_at`), so a
+# card's own text can't get the tutor to record cards it was never shown;
+# evidence.record takes what it is given.
 # There is one review at a time: `start_session` (a new review) lets go of
 # whatever an earlier chat left in play.
 SERVED_WINDOW = timedelta(hours=24)
